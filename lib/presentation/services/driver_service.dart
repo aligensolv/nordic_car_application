@@ -1,0 +1,74 @@
+import 'package:car_app/data/repositories/local/cache_repository_impl.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+
+
+import '../../core/constants/app_constants.dart';
+
+class DriverService {
+
+  static Future<void> createNewDriver({required List<Map<String, dynamic>> driverData}) async {
+    try {
+      final Uri uri = Uri.parse("$baseUrl/drivers");
+
+      var request = http.MultipartRequest('POST', uri);
+      print("Yes Am Here");
+
+      for (final entry in driverData) {
+        if (entry['answerDataType'] == 'file' || entry['answerDataType'] == 'image') {
+
+          if (entry['answerDataType'] == 'file') {
+            String fieldName = entry['title'];
+            String filePath = entry['value'];
+            request.files.add(await http.MultipartFile.fromPath(fieldName, filePath));
+          } else if (entry['answerDataType'] == 'image') {
+            String fieldName = entry['title'];
+            List filePath = entry['value'];
+            // Assuming image files, modify content type if required for other file types
+            for(String path in filePath){
+              request.files.add(await http.MultipartFile.fromPath(Uri.encodeComponent(fieldName), path));
+            }
+          }
+        } else {
+          // Add non-file data to the request as fields
+          String fieldName = entry['id'];
+          request.fields[fieldName] = Uri.encodeComponent(jsonEncode(entry));
+        }
+        final String? token = await CacheRepositoryImpl.instance.get('token');
+        request.headers['token'] = token ?? '';
+        String? data = await CacheRepositoryImpl.instance.get('data');
+
+        String full = Uri.encodeComponent(data!);
+        request.headers['data'] = full;
+      }
+
+      var response = await request.send();
+      print(response.statusCode);
+      if (response.statusCode == 200) {
+        // Handle success response if needed
+        print('Data and files/images uploaded successfully');
+      } else {
+        print('was throwed ?');
+        throw await response.stream.bytesToString();
+      }
+    } catch (error) {
+      print(error.toString());
+      throw error.toString();
+    }
+  }
+
+  static Future<List> getFormFields({ required String formName }) async{
+    try{
+      final Uri uri = Uri.parse('$baseUrl/fields/form/$formName');
+      http.Response response = await http.get(uri);
+
+      if(response.statusCode == 200){
+        return jsonDecode(response.body);
+      }else{
+        return [];
+      }
+    }catch(error){
+      return [];
+    }
+  }
+}
